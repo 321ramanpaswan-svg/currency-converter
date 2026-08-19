@@ -1,32 +1,12 @@
-import javax.swing.*;
 import java.awt.*;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.Map;
 import java.util.HashMap;
-import java.net.*;
-import java.io.*;
-import javax.net.ssl.HttpsURLConnection;
-import org.json.*;
+import java.util.Map;
+import javax.swing.*;
 
-/**
- * CurrencyConverter - simple Swing app that converts between currencies.
- *
- * - Uses BigDecimal for accurate monetary arithmetic.
- * - Has built-in fallback exchange rates (USD base).
- * - Includes an example method (fetchLiveRates) that demonstrates how to get live rates
- *   from exchangerate.host (no API key required). That method requires internet and
- *   org.json (or another JSON parser) on classpath. If you don't have org.json,
- *   keep using the fallbackRates map.
- *
- * Save as CurrencyConverter.java, compile and run:
- *   javac CurrencyConverter.java
- *   java -cp . CurrencyConverter
- *
- * (If you want live rates and use fetchLiveRates, either add a JSON parser library
- * or replace the tiny JSON parsing logic with your preferred parser.)
- */
 public class CurrencyConverter extends JFrame {
+
     private static final long serialVersionUID = 1L;
 
     private JComboBox<String> fromCombo;
@@ -34,204 +14,200 @@ public class CurrencyConverter extends JFrame {
     private JTextField amountField;
     private JButton convertButton;
     private JLabel resultLabel;
-    private JCheckBox liveRatesCheck;
 
-    // Fallback rates relative to USD (1 USD = rate)
-    private static final Map<String, BigDecimal> fallbackRates = new HashMap<>();
+    // Exchange rates based on USD
+    // 1 USD = given amount of currency
+    private static final Map<String, BigDecimal> rates = new HashMap<>();
+
     static {
-        fallbackRates.put("USD", new BigDecimal("1.0000"));
-        fallbackRates.put("INR", new BigDecimal("83.5000"));
-        fallbackRates.put("EUR", new BigDecimal("0.9200"));
-        fallbackRates.put("GBP", new BigDecimal("0.7900"));
-        fallbackRates.put("JPY", new BigDecimal("157.2000"));
-        fallbackRates.put("AUD", new BigDecimal("1.57"));
-        fallbackRates.put("CAD", new BigDecimal("1.36"));
-        fallbackRates.put("SGD", new BigDecimal("1.36"));
-        fallbackRates.put("CNY", new BigDecimal("7.20"));
-        fallbackRates.put("KRW", new BigDecimal("1410.00"));
-        // Add more fallback rates as desired
+        rates.put("USD", new BigDecimal("1.0000"));
+        rates.put("INR", new BigDecimal("83.5000"));
+        rates.put("EUR", new BigDecimal("0.9200"));
+        rates.put("GBP", new BigDecimal("0.7900"));
+        rates.put("JPY", new BigDecimal("157.2000"));
+        rates.put("AUD", new BigDecimal("1.5700"));
+        rates.put("CAD", new BigDecimal("1.3600"));
+        rates.put("SGD", new BigDecimal("1.3600"));
+        rates.put("CNY", new BigDecimal("7.2000"));
+        rates.put("KRW", new BigDecimal("1410.0000"));
     }
 
     public CurrencyConverter() {
-        super("Currency Converter");
 
-        String[] currencies = fallbackRates.keySet().toArray(new String[0]);
+        setTitle("Currency Converter");
+        setSize(450, 350);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        String[] currencies = rates.keySet().toArray(new String[0]);
 
         fromCombo = new JComboBox<>(currencies);
         toCombo = new JComboBox<>(currencies);
-        amountField = new JTextField("1.00", 12);
-        convertButton = new JButton("Convert");
-        resultLabel = new JLabel("Result: ");
-        liveRatesCheck = new JCheckBox("Use live rates (requires internet)");
 
-        JPanel panel = new JPanel();
-        panel.setLayout(new GridBagLayout());
+        amountField = new JTextField("1.00", 15);
+
+        convertButton = new JButton("Convert");
+
+        resultLabel = new JLabel("Result: ");
+
+        JPanel panel = new JPanel(new GridBagLayout());
+
         GridBagConstraints gbc = new GridBagConstraints();
 
-        gbc.insets = new Insets(8, 8, 8, 8);
+        gbc.insets = new Insets(10, 10, 10, 10);
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
+        // Amount
         gbc.gridx = 0;
         gbc.gridy = 0;
+
         panel.add(new JLabel("Amount:"), gbc);
 
         gbc.gridx = 1;
+
         panel.add(amountField, gbc);
 
+        // From
         gbc.gridx = 0;
         gbc.gridy = 1;
+
         panel.add(new JLabel("From:"), gbc);
 
         gbc.gridx = 1;
+
         panel.add(fromCombo, gbc);
 
+        // To
         gbc.gridx = 0;
         gbc.gridy = 2;
+
         panel.add(new JLabel("To:"), gbc);
 
         gbc.gridx = 1;
+
         panel.add(toCombo, gbc);
 
+        // Convert button
         gbc.gridx = 0;
         gbc.gridy = 3;
         gbc.gridwidth = 2;
-        panel.add(liveRatesCheck, gbc);
 
-        gbc.gridy = 4;
         panel.add(convertButton, gbc);
 
-        gbc.gridy = 5;
+        // Result
+        gbc.gridy = 4;
+
         panel.add(resultLabel, gbc);
 
-        add(panel, BorderLayout.CENTER);
+        add(panel);
 
-        convertButton.addActionListener(e -> onConvert());
-        // Enter key in amount field triggers conversion
-        amountField.addActionListener(e -> onConvert());
+        // Button click
+        convertButton.addActionListener(e -> convertCurrency());
 
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(420, 340);
-        setLocationRelativeTo(null);
+        // Press Enter in amount field
+        amountField.addActionListener(e -> convertCurrency());
     }
 
-    private void onConvert() {
+    private void convertCurrency() {
+
         String from = (String) fromCombo.getSelectedItem();
         String to = (String) toCombo.getSelectedItem();
-        String amtText = amountField.getText().trim();
 
-        if (from == null || to == null) {
-            JOptionPane.showMessageDialog(this, "Choose both currencies.", "Input error", JOptionPane.ERROR_MESSAGE);
-            return;
-        }
+        String amountText = amountField.getText().trim();
 
         BigDecimal amount;
+
         try {
-            amount = new BigDecimal(amtText);
-            if (amount.compareTo(BigDecimal.ZERO) < 0) throw new NumberFormatException("Negative");
-        } catch (NumberFormatException ex) {
-            JOptionPane.showMessageDialog(this, "Enter a valid non-negative number for amount.", "Input error", JOptionPane.ERROR_MESSAGE);
+
+            amount = new BigDecimal(amountText);
+
+            if (amount.compareTo(BigDecimal.ZERO) < 0) {
+
+                throw new NumberFormatException();
+
+            }
+
+        } catch (NumberFormatException e) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Please enter a valid non-negative number.",
+                    "Input Error",
+                    JOptionPane.ERROR_MESSAGE
+            );
+
             return;
         }
 
-        boolean useLive = liveRatesCheck.isSelected();
         try {
-            Map<String, BigDecimal> rates;
-            if (useLive) {
-                rates = fetchLiveRates("USD"); // may throw
-                if (rates == null || !rates.containsKey(from) || !rates.containsKey(to)) {
-                    // fallback to built-in
-                    rates = fallbackRates;
-                    JOptionPane.showMessageDialog(this, "Live rates not available for selected currencies. Using fallback rates.", "Notice", JOptionPane.INFORMATION_MESSAGE);
-                }
-            } else {
-                rates = fallbackRates;
-            }
 
-            BigDecimal result = convert(amount, from, to, rates);
-            result = result.setScale(4, RoundingMode.HALF_UP);
-            resultLabel.setText("Result: " + result.toPlainString() + " " + to);
-        } catch (Exception ex) {
-            ex.printStackTrace();
-            JOptionPane.showMessageDialog(this, "Error during conversion: " + ex.getMessage() + "\nUsing fallback rates.", "Error", JOptionPane.ERROR_MESSAGE);
-            BigDecimal result = convert(amount, from, to, fallbackRates).setScale(4, RoundingMode.HALF_UP);
-            resultLabel.setText("Result: " + result.toPlainString() + " " + to);
+            BigDecimal result = convert(
+                    amount,
+                    from,
+                    to
+            );
+
+            result = result.setScale(
+                    4,
+                    RoundingMode.HALF_UP
+            );
+
+            resultLabel.setText(
+                    "Result: " +
+                    result.toPlainString() +
+                    " " +
+                    to
+            );
+
+        } catch (Exception e) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Conversion error: " + e.getMessage(),
+                    "Error",
+                    JOptionPane.ERROR_MESSAGE
+            );
         }
     }
 
-    /**
-     * Convert amount from 'from' currency to 'to' currency using a map of rates relative to USD.
-     * rates map should contain entries like "INR" -> value meaning 1 USD = value INR.
-     * Conversion logic: amount_in_usd = amount / rate_from ; result = amount_in_usd * rate_to
-     */
-    private BigDecimal convert(BigDecimal amount, String from, String to, Map<String, BigDecimal> rates) {
-        if (from.equals(to)) return amount;
+    private BigDecimal convert(
+            BigDecimal amount,
+            String from,
+            String to) {
 
-        BigDecimal rateFrom = rates.get(from);
-        BigDecimal rateTo = rates.get(to);
+        if (from.equals(to)) {
 
-        if (rateFrom == null || rateTo == null) throw new IllegalArgumentException("Rates missing for currencies.");
-
-        // amount in USD = amount / rateFrom
-        BigDecimal amountInUsd = amount.divide(rateFrom, 12, RoundingMode.HALF_UP);
-        // converted = amountInUsd * rateTo
-        BigDecimal converted = amountInUsd.multiply(rateTo);
-        return converted;
-    }
-
-    /**
-     * Example: fetch live rates from exchangerate.host
-     * Returns a Map<String,BigDecimal> where keys are currency codes.
-     *
-     * NOTE: This method performs a network call. It expects the JSON library org.json (org.json.JSONObject, org.json.JSONArray).
-     * If you don't want to add a JSON library, comment out calls to fetchLiveRates and rely on fallbackRates.
-     *
-     * Endpoint example (free):
-     *   https://api.exchangerate.host/latest?base=USD
-     *
-     * If you prefer another service (e.g., exchangeratesapi.io, openexchangerates.org) adapt the URL and parsing.
-     */
-    private Map<String, BigDecimal> fetchLiveRates(String base) throws IOException {
-        String urlStr = "https://api.exchangerate.host/latest?base=" + URLEncoder.encode(base, "UTF-8");
-        URL url = new URL(urlStr);
-        HttpsURLConnection con = (HttpsURLConnection) url.openConnection();
-        con.setRequestMethod("GET");
-        con.setConnectTimeout(5000);
-        con.setReadTimeout(5000);
-
-        int status = con.getResponseCode();
-        InputStream in = (status >= 200 && status < 300) ? con.getInputStream() : con.getErrorStream();
-        BufferedReader reader = new BufferedReader(new InputStreamReader(in));
-        StringBuilder sb = new StringBuilder();
-        String line;
-        while ((line = reader.readLine()) != null) sb.append(line);
-        reader.close();
-        con.disconnect();
-        String json = sb.toString();
-
-        // Simple JSON parsing using org.json (make sure to add the library), otherwise you can implement your own.
-        Map<String, BigDecimal> rates = new HashMap<>();
-        try {
-            JSONObject root = new JSONObject(json);
-            boolean success = root.optBoolean("success", true); // exchangerate.host often doesn't include success flag
-            if (!success) {
-                throw new IOException("API returned failure: " + json);
-            }
-            JSONObject ratesObj = root.getJSONObject("rates");
-            for (String key : ratesObj.keySet()) {
-                double val = ratesObj.getDouble(key);
-                rates.put(key, new BigDecimal(Double.toString(val)));
-            }
-            return rates;
-        } catch (JSONException je) {
-            // If parsing fails, throw IO exception so caller falls back
-            throw new IOException("Failed to parse rates JSON: " + je.getMessage());
+            return amount;
         }
+
+        BigDecimal fromRate = rates.get(from);
+        BigDecimal toRate = rates.get(to);
+
+        if (fromRate == null || toRate == null) {
+
+            throw new IllegalArgumentException(
+                    "Currency rate not found."
+            );
+        }
+
+        // Convert FROM currency to USD
+        BigDecimal amountInUSD = amount.divide(
+                fromRate,
+                12,
+                RoundingMode.HALF_UP
+        );
+
+        // Convert USD to TO currency
+        return amountInUSD.multiply(toRate);
     }
 
     public static void main(String[] args) {
-        // Swing UI should be created on Event Dispatch Thread
+
         SwingUtilities.invokeLater(() -> {
-            CurrencyConverter app = new CurrencyConverter();
+
+            CurrencyConverter app =
+                    new CurrencyConverter();
+
             app.setVisible(true);
         });
     }
